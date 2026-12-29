@@ -284,7 +284,7 @@ int
 es256_pk_verify_sig(const fido_blob_t *dgst, const es256_pk_t *pk,
     const fido_blob_t *sig)
 {
-	unsigned char		 q[BR_EC_KBUF_PUB_MAX_SIZE];
+	unsigned char		 q[65];
 	br_ec_public_key	 pkey;
 	int			 ok = -1;
 
