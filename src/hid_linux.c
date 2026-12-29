@@ -113,7 +113,7 @@ parse_uevent(const char *path, int *bus, int16_t *vendor_id,
 static int
 copy_info(fido_dev_info_t *di, const char *name)
 {
-	char path[PATH_MAX];
+	char path[256];
 	int r, bus = 0, ok = -1;
 
 	memset(di, 0, sizeof(*di));
