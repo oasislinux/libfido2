@@ -1,7 +1,8 @@
 /*
- * Copyright (c) 2018-2021 Yubico AB. All rights reserved.
+ * Copyright (c) 2018-2022 Yubico AB. All rights reserved.
  * Use of this source code is governed by a BSD-style
  * license that can be found in the LICENSE file.
+ * SPDX-License-Identifier: BSD-2-Clause
  */
 
 #include <bearssl.h>
@@ -247,10 +248,11 @@ get_signed_hash_u2f(fido_blob_t *dgst, const unsigned char *rp_id,
 	const uint8_t		four = 4; /* uncompressed point */
 	br_sha256_context	ctx;
 
-	if (dgst->len != br_sha256_SIZE) {
+	if (dgst->len < br_sha256_SIZE) {
 		fido_log_debug("%s: sha256", __func__);
 		return (-1);
 	}
+	dgst->len = br_sha256_SIZE;
 
 	br_sha256_init(&ctx);
 	br_sha256_update(&ctx, &zero, sizeof(zero));
@@ -290,6 +292,13 @@ verify_attstmt(const fido_blob_t *dgst, const fido_attstmt_t *attstmt)
 		}
 		ok = es256_verify_sig(dgst, &pkey->key.ec, &attstmt->sig);
 		break;
+	case COSE_ES384:
+		if (pkey->key_type != BR_KEYTYPE_EC) {
+			fido_log_debug("%s: x509 key type", __func__);
+			goto fail;
+		}
+		ok = es384_verify_sig(dgst, &pkey->key.ec, &attstmt->sig);
+		break;
 	case COSE_RS256:
 		if (pkey->key_type != BR_KEYTYPE_RSA) {
 			fido_log_debug("%s: x509 key type", __func__);
@@ -318,8 +327,9 @@ fail:
 int
 fido_cred_verify(const fido_cred_t *cred)
 {
-	unsigned char	buf[br_sha256_SIZE];
+	unsigned char	buf[1024]; /* XXX */
 	fido_blob_t	dgst;
+	int		cose_alg;
 	int		r;
 
 	dgst.ptr = buf;
@@ -359,8 +369,11 @@ fido_cred_verify(const fido_cred_t *cred)
 		goto out;
 	}
 
+	if ((cose_alg = cred->attstmt.alg) == COSE_UNSPEC)
+		cose_alg = COSE_ES256; /* backwards compat */
+
 	if (!strcmp(cred->fmt, "packed")) {
-		if (fido_get_signed_hash(COSE_ES256, &dgst, &cred->cdh,
+		if (fido_get_signed_hash(cose_alg, &dgst, &cred->cdh,
 		    &cred->authdata_cbor) < 0) {
 			fido_log_debug("%s: fido_get_signed_hash", __func__);
 			r = FIDO_ERR_INTERNAL;
@@ -469,6 +482,10 @@ fido_cred_verify_self(const fido_cred_t *cred)
 	switch (cred->attcred.type) {
 	case COSE_ES256:
 		ok = es256_pk_verify_sig(&dgst, &cred->attcred.pubkey.es256,
+		    &cred->attstmt.sig);
+		break;
+	case COSE_ES384:
+		ok = es384_pk_verify_sig(&dgst, &cred->attcred.pubkey.es384,
 		    &cred->attstmt.sig);
 		break;
 	case COSE_RS256:
@@ -956,8 +973,10 @@ fido_cred_set_fmt(fido_cred_t *cred, const char *fmt)
 int
 fido_cred_set_type(fido_cred_t *cred, int cose_alg)
 {
-	if ((cose_alg != COSE_ES256 && cose_alg != COSE_RS256 &&
-	    cose_alg != COSE_EDDSA) || cred->type != 0)
+	if (cred->type != 0)
+		return (FIDO_ERR_INVALID_ARGUMENT);
+	if (cose_alg != COSE_ES256 && cose_alg != COSE_ES384 &&
+	    cose_alg != COSE_RS256 && cose_alg != COSE_EDDSA)
 		return (FIDO_ERR_INVALID_ARGUMENT);
 
 	cred->type = cose_alg;
@@ -1064,6 +1083,9 @@ fido_cred_pubkey_ptr(const fido_cred_t *cred)
 	case COSE_ES256:
 		ptr = &cred->attcred.pubkey.es256;
 		break;
+	case COSE_ES384:
+		ptr = &cred->attcred.pubkey.es384;
+		break;
 	case COSE_RS256:
 		ptr = &cred->attcred.pubkey.rs256;
 		break;
@@ -1086,6 +1108,9 @@ fido_cred_pubkey_len(const fido_cred_t *cred)
 	switch (cred->attcred.type) {
 	case COSE_ES256:
 		len = sizeof(cred->attcred.pubkey.es256);
+		break;
+	case COSE_ES384:
+		len = sizeof(cred->attcred.pubkey.es384);
 		break;
 	case COSE_RS256:
 		len = sizeof(cred->attcred.pubkey.rs256);
