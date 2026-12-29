@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018-2021 Yubico AB. All rights reserved.
+ * Copyright (c) 2018-2022 Yubico AB. All rights reserved.
  * Use of this source code is governed by a BSD-style
  * license that can be found in the LICENSE file.
  */
@@ -81,6 +81,9 @@ rs256_pk_from_ptr(rs256_pk_t *pk, const void *ptr, size_t len)
 		return (FIDO_ERR_INVALID_ARGUMENT);
 
 	memcpy(pk, ptr, sizeof(*pk));
+
+	if ((pk->n[0] & 0x80) != 0x80)
+		return (FIDO_ERR_INVALID_ARGUMENT);
 
 	return (FIDO_OK);
 }
