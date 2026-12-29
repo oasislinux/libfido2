@@ -1,9 +1,11 @@
 /*
- * Copyright (c) 2019-2024 Yubico AB. All rights reserved.
+ * Copyright (c) 2019-2026 Yubico AB. All rights reserved.
  * Use of this source code is governed by a BSD-style
  * license that can be found in the LICENSE file.
  * SPDX-License-Identifier: BSD-2-Clause
  */
+
+#undef NDEBUG
 
 #include <assert.h>
 #include <stdint.h>
@@ -17,6 +19,15 @@
 #include "dummy.h"
 
 #include "../openbsd-compat/openbsd-compat.h"
+
+enum {
+	OPT_FORCE_U2F = 1,
+	OPT_NFC = 2,
+	OPT_PUAT = 4,
+
+	OPT_EDGE,
+	OPT_MASK = (((OPT_EDGE - 1) << 1) - 1),
+};
 
 /* Parameter set defining a FIDO2 make credential operation. */
 struct param {
@@ -219,9 +230,9 @@ make_cred(fido_cred_t *cred, uint8_t opt, int type, const struct blob *cdh,
 {
 	fido_dev_t *dev;
 
-	if ((dev = open_dev(opt & 2)) == NULL)
+	if ((dev = open_dev(opt & OPT_NFC)) == NULL)
 		return;
-	if (opt & 1)
+	if (opt & OPT_FORCE_U2F)
 		fido_dev_force_u2f(dev);
 
 	for (uint8_t i = 0; i < excl_count; i++)
@@ -241,6 +252,10 @@ make_cred(fido_cred_t *cred, uint8_t opt, int type, const struct blob *cdh,
 		fido_cred_set_extensions(cred, FIDO_EXT_LARGEBLOB_KEY);
 	if (ext & FIDO_EXT_MINPINLEN)
 		fido_cred_set_pin_minlen(cred, strlen(pin));
+	if (ext & FIDO_EXT_HMAC_SECRET_MC)
+		fido_cred_set_extensions(cred, FIDO_EXT_HMAC_SECRET_MC);
+	if (ext & FIDO_EXT_PAYMENT)
+		fido_cred_set_extensions(cred, FIDO_EXT_PAYMENT);
 
 	if (rk & 1)
 		fido_cred_set_rk(cred, FIDO_OPT_TRUE);
@@ -257,11 +272,18 @@ make_cred(fido_cred_t *cred, uint8_t opt, int type, const struct blob *cdh,
 	fido_cred_set_rp(cred, rp_id, rp_name);
 	fido_cred_set_user(cred, user_id->body, user_id->len, user_name,
 	    user_nick, user_icon);
+	/* XXX reuse cred as hmac salt */
+	fido_cred_set_hmac_salt(cred, excl_cred->body, excl_cred->len);
 
-	if (strlen(pin) == 0)
+	if (opt & OPT_FORCE_U2F || strlen(pin) == 0)
 		pin = NULL;
 
-	fido_dev_make_cred(dev, cred, (opt & 1) ? NULL : pin);
+	if (opt & OPT_PUAT) {
+		/* the actual PUAT permission is not relevant for libfido2 */
+		fido_dev_get_puat(dev, FIDO_PUAT_MAKECRED, rp_id, pin);
+	}
+
+	fido_dev_make_cred(dev, cred, pin);
 
 	fido_dev_cancel(dev);
 	fido_dev_close(dev);
@@ -341,6 +363,8 @@ verify_cred(int type, const unsigned char *cdh_ptr, size_t cdh_len,
 	consume_str(fido_cred_display_name(cred));
 	consume(fido_cred_largeblob_key_ptr(cred),
 	    fido_cred_largeblob_key_len(cred));
+	consume(fido_cred_hmac_secret_ptr(cred),
+	    fido_cred_hmac_secret_len(cred));
 
 	flags = fido_cred_flags(cred);
 	consume(&flags, sizeof(flags));
@@ -411,9 +435,9 @@ test_touch(const struct param *p)
 
 	set_wire_data(p->wire_data.body, p->wire_data.len);
 
-	if ((dev = open_dev(p->opt & 2)) == NULL)
+	if ((dev = open_dev(p->opt & OPT_NFC)) == NULL)
 		return;
-	if (p->opt & 1)
+	if (p->opt & OPT_FORCE_U2F)
 		fido_dev_force_u2f(dev);
 
 	r = fido_dev_get_touch_begin(dev);
@@ -476,10 +500,12 @@ mutate(struct param *p, unsigned int seed, unsigned int flags) NO_MSAN
 		mutate_string(p->user_nick);
 		mutate_string(p->rp_id);
 		mutate_string(p->rp_name);
+
+		p->opt &= OPT_MASK;
 	}
 
 	if (flags & MUTATE_WIREDATA) {
-		if (p->opt & 1) {
+		if (p->opt & OPT_FORCE_U2F) {
 			p->wire_data.len = sizeof(dummy_wire_data_u2f);
 			memcpy(&p->wire_data.body, &dummy_wire_data_u2f,
 			    p->wire_data.len);

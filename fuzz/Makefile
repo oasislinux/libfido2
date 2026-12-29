@@ -3,7 +3,7 @@
 # license that can be found in the LICENSE file.
 # SPDX-License-Identifier: BSD-2-Clause
 
-IMAGE		:= libfido2-coverage:1.16.0
+IMAGE		:= libfido2-coverage:1.17.0
 RUNNER		:= libfido2-runner
 PROFDATA	:= llvm-profdata
 COV		:= llvm-cov
@@ -24,6 +24,7 @@ run: build
 	docker start ${RUNNER}
 
 sync: run
+	[ -e corpus.tgz ] # required
 	tar Ccf .. - src fuzz | docker exec -i ${RUNNER} tar Cxf /libfido2 -
 	docker exec ${RUNNER} make -C /libfido2/build
 

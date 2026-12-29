@@ -1,9 +1,11 @@
 /*
- * Copyright (c) 2020 Yubico AB. All rights reserved.
+ * Copyright (c) 2020-2026 Yubico AB. All rights reserved.
  * Use of this source code is governed by a BSD-style
  * license that can be found in the LICENSE file.
  * SPDX-License-Identifier: BSD-2-Clause
  */
+
+#undef NDEBUG
 
 #include <assert.h>
 #include <stdint.h>
@@ -17,9 +19,20 @@
 
 #include "../openbsd-compat/openbsd-compat.h"
 
+#define PACK_ARRAY_LEN 6
+
+enum {
+	OPT_NO_PIN = 1,
+	OPT_PUAT = 2,
+
+	OPT_EDGE,
+	OPT_MASK = (((OPT_EDGE - 1) << 1) - 1),
+};
+
 /* Parameter set defining a FIDO2 "large blob" operation. */
 struct param {
 	char pin[MAXSTR];
+	uint8_t opt;
 	int seed;
 	struct blob key;
 	struct blob get_wiredata;
@@ -73,7 +86,7 @@ unpack(const uint8_t *ptr, size_t len)
 	    cbor.read != len ||
 	    cbor_isa_array(item) == false ||
 	    cbor_array_is_definite(item) == false ||
-	    cbor_array_size(item) != 5 ||
+	    cbor_array_size(item) != PACK_ARRAY_LEN ||
 	    (v = cbor_array_handle(item)) == NULL)
 		goto fail;
 
@@ -81,7 +94,8 @@ unpack(const uint8_t *ptr, size_t len)
 	    unpack_string(v[1], p->pin) < 0 ||
 	    unpack_blob(v[2], &p->key) < 0 ||
 	    unpack_blob(v[3], &p->get_wiredata) < 0 ||
-	    unpack_blob(v[4], &p->set_wiredata) < 0)
+	    unpack_blob(v[4], &p->set_wiredata) < 0 ||
+	    unpack_byte(v[5], &p->opt) < 0)
 		goto fail;
 
 	ok = 0;
@@ -100,21 +114,22 @@ fail:
 size_t
 pack(uint8_t *ptr, size_t len, const struct param *p)
 {
-	cbor_item_t *argv[5], *array = NULL;
+	cbor_item_t *argv[PACK_ARRAY_LEN], *array = NULL;
 	size_t cbor_alloc_len, cbor_len = 0;
 	unsigned char *cbor = NULL;
 
 	memset(argv, 0, sizeof(argv));
 
-	if ((array = cbor_new_definite_array(5)) == NULL ||
+	if ((array = cbor_new_definite_array(PACK_ARRAY_LEN)) == NULL ||
 	    (argv[0] = pack_int(p->seed)) == NULL ||
 	    (argv[1] = pack_string(p->pin)) == NULL ||
 	    (argv[2] = pack_blob(&p->key)) == NULL ||
 	    (argv[3] = pack_blob(&p->get_wiredata)) == NULL ||
-	    (argv[4] = pack_blob(&p->set_wiredata)) == NULL)
+	    (argv[4] = pack_blob(&p->set_wiredata)) == NULL ||
+	    (argv[5] = pack_byte(p->opt)) == NULL)
 		goto fail;
 
-	for (size_t i = 0; i < 5; i++)
+	for (size_t i = 0; i < PACK_ARRAY_LEN; i++)
 		if (cbor_array_push(array, argv[i]) == false)
 			goto fail;
 
@@ -126,7 +141,7 @@ pack(uint8_t *ptr, size_t len, const struct param *p)
 
 	memcpy(ptr, cbor, cbor_len);
 fail:
-	for (size_t i = 0; i < 5; i++)
+	for (size_t i = 0; i < PACK_ARRAY_LEN; i++)
 		if (argv[i])
 			cbor_decref(&argv[i]);
 
@@ -171,13 +186,24 @@ pack_dummy(uint8_t *ptr, size_t len)
 	return blob_len;
 }
 
+static const char *
+maybe_pin(const struct param *p)
+{
+	return p->opt & OPT_NO_PIN ? NULL : p->pin;
+}
+
 static fido_dev_t *
-prepare_dev(void)
+prepare_dev(const struct blob *wire_data, const struct param *p)
 {
 	fido_dev_t *dev;
 
+	set_wire_data(wire_data->body, wire_data->len);
+
 	if ((dev = open_dev(0)) == NULL)
 		return NULL;
+
+	if (p->opt & OPT_PUAT)
+		fido_dev_get_puat(dev, FIDO_PUAT_LARGEBLOB, NULL, maybe_pin(p));
 
 	return dev;
 }
@@ -189,9 +215,7 @@ get_blob(const struct param *p, int array)
 	u_char *ptr = NULL;
 	size_t len = 0;
 
-	set_wire_data(p->get_wiredata.body, p->get_wiredata.len);
-
-	if ((dev = prepare_dev()) == NULL)
+	if ((dev = prepare_dev(&p->get_wiredata, p)) == NULL)
 		return;
 
 	if (array)
@@ -210,15 +234,10 @@ static void
 set_blob(const struct param *p, int op)
 {
 	fido_dev_t *dev;
-	const char *pin;
+	const char *pin = maybe_pin(p);
 
-	set_wire_data(p->set_wiredata.body, p->set_wiredata.len);
-
-	if ((dev = prepare_dev()) == NULL)
+	if ((dev = prepare_dev(&p->set_wiredata, p)) == NULL)
 		return;
-	pin = p->pin;
-	if (strlen(pin) == 0)
-		pin = NULL;
 
 	switch (op) {
 	case 0:
@@ -263,6 +282,9 @@ mutate(struct param *p, unsigned int seed, unsigned int flags) NO_MSAN
 	if (flags & MUTATE_PARAM) {
 		mutate_blob(&p->key);
 		mutate_string(p->pin);
+		mutate_byte(&p->opt);
+
+		p->opt &= OPT_MASK;
 	}
 
 	if (flags & MUTATE_WIREDATA) {

@@ -1,4 +1,4 @@
-.\" Copyright (c) 2018-2024 Yubico AB. All rights reserved.
+.\" Copyright (c) 2018-2025 Yubico AB. All rights reserved.
 .\"
 .\" Redistribution and use in source and binary forms, with or without
 .\" modification, are permitted provided that the following conditions are
@@ -25,7 +25,7 @@
 .\"
 .\" SPDX-License-Identifier: BSD-2-Clause
 .\"
-.Dd $Mdocdate: July 15 2022 $
+.Dd $Mdocdate: March 10 2026 $
 .Dt FIDO_CRED_SET_AUTHDATA 3
 .Os
 .Sh NAME
@@ -43,6 +43,8 @@
 .Nm fido_cred_set_entattest ,
 .Nm fido_cred_set_extensions ,
 .Nm fido_cred_set_blob ,
+.Nm fido_cred_set_hmac_salt ,
+.Nm fido_cred_set_hmac_secret ,
 .Nm fido_cred_set_pin_minlen ,
 .Nm fido_cred_set_prot ,
 .Nm fido_cred_set_rk ,
@@ -87,6 +89,10 @@ typedef enum {
 .Fn fido_cred_set_extensions "fido_cred_t *cred" "int flags"
 .Ft int
 .Fn fido_cred_set_blob "fido_cred_t *cred" "const unsigned char *ptr" "size_t len"
+.Ft int
+.Fn fido_cred_set_hmac_salt "fido_cred_t *cred" "const unsigned char *ptr" "size_t len"
+.Ft int
+.Fn fido_cred_set_hmac_secret "fido_cred_t *cred" "const unsigned char *ptr" "size_t len"
 .Ft int
 .Fn fido_cred_set_pin_minlen "fido_cred_t *cred" "size_t len"
 .Ft int
@@ -270,9 +276,11 @@ At the moment, only the
 .Dv FIDO_EXT_CRED_BLOB ,
 .Dv FIDO_EXT_CRED_PROTECT ,
 .Dv FIDO_EXT_HMAC_SECRET ,
+.Dv FIDO_EXT_HMAC_SECRET_MC ,
 .Dv FIDO_EXT_MINPINLEN ,
+.Dv FIDO_EXT_LARGEBLOB_KEY ,
 and
-.Dv FIDO_EXT_LARGEBLOB_KEY
+.Dv FIDO_EXT_PAYMENT
 extensions are supported.
 If
 .Fa flags
@@ -291,6 +299,31 @@ to the data pointed to by
 which must be
 .Fa len
 bytes long.
+.Pp
+The
+.Fn fido_cred_set_hmac_salt
+and
+.Fn fido_cred_set_hmac_secret
+functions set the hmac-salt and hmac-secret parts of
+.Fa cred
+to
+.Fa ptr ,
+where
+.Fa ptr
+points to
+.Fa len
+bytes.
+A copy of
+.Fa ptr
+is made and no references to the passed pointer are kept.
+The HMAC secret MakeCredential
+.Pq hmac-secret-mc
+extension is a CTAP 2.2 extension.
+Note that the resulting hmac-secret varies according to whether user
+verification was performed by the authenticator.
+The
+.Fn fido_cred_set_hmac_secret
+function is normally only useful when writing tests.
 .Pp
 The
 .Fn fido_cred_set_pin_minlen

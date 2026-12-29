@@ -1,4 +1,4 @@
-# Copyright (c) 2018-2022 Yubico AB. All rights reserved.
+# Copyright (c) 2018-2026 Yubico AB. All rights reserved.
 # Use of this source code is governed by a BSD-style
 # license that can be found in the LICENSE file.
 # SPDX-License-Identifier: BSD-2-Clause
@@ -33,6 +33,7 @@ list(APPEND MAN_SOURCES
 	fido_cred_verify.3
 	fido_dev_enable_entattest.3
 	fido_dev_get_assert.3
+	fido_dev_get_puat.3
 	fido_dev_get_touch_begin.3
 	fido_dev_info_manifest.3
 	fido_dev_largeblob_get.3
@@ -125,30 +126,51 @@ list(APPEND MAN_ALIAS
 	fido_cbor_info_new fido_cbor_info_algorithm_cose
 	fido_cbor_info_new fido_cbor_info_algorithm_count
 	fido_cbor_info_new fido_cbor_info_algorithm_type
+	fido_cbor_info_new fido_cbor_info_attfmts_len
+	fido_cbor_info_new fido_cbor_info_attfmts_ptr
 	fido_cbor_info_new fido_cbor_info_certs_len
 	fido_cbor_info_new fido_cbor_info_certs_name_ptr
 	fido_cbor_info_new fido_cbor_info_certs_value_ptr
+	fido_cbor_info_new fido_cbor_info_cfgcmds_len
+	fido_cbor_info_new fido_cbor_info_cfgcmds_ptr
+	fido_cbor_info_new fido_cbor_info_decrypt
+	fido_cbor_info_new fido_cbor_info_encid_len
+	fido_cbor_info_new fido_cbor_info_encid_ptr
+	fido_cbor_info_new fido_cbor_info_encstate_len
+	fido_cbor_info_new fido_cbor_info_encstate_ptr
 	fido_cbor_info_new fido_cbor_info_extensions_len
 	fido_cbor_info_new fido_cbor_info_extensions_ptr
 	fido_cbor_info_new fido_cbor_info_free
 	fido_cbor_info_new fido_cbor_info_fwversion
+	fido_cbor_info_new fido_cbor_info_id_len
+	fido_cbor_info_new fido_cbor_info_id_ptr
+	fido_cbor_info_new fido_cbor_info_long_touch_reset
 	fido_cbor_info_new fido_cbor_info_maxcredbloblen
 	fido_cbor_info_new fido_cbor_info_maxcredcntlst
 	fido_cbor_info_new fido_cbor_info_maxcredidlen
 	fido_cbor_info_new fido_cbor_info_maxlargeblob
 	fido_cbor_info_new fido_cbor_info_maxmsgsiz
+	fido_cbor_info_new fido_cbor_info_maxpinlen
 	fido_cbor_info_new fido_cbor_info_maxrpid_minpinlen
 	fido_cbor_info_new fido_cbor_info_minpinlen
 	fido_cbor_info_new fido_cbor_info_new_pin_required
 	fido_cbor_info_new fido_cbor_info_options_len
 	fido_cbor_info_new fido_cbor_info_options_name_ptr
 	fido_cbor_info_new fido_cbor_info_options_value_ptr
+	fido_cbor_info_new fido_cbor_info_pin_policy
+	fido_cbor_info_new fido_cbor_info_pin_policy_url_len
+	fido_cbor_info_new fido_cbor_info_pin_policy_url_ptr
 	fido_cbor_info_new fido_cbor_info_protocols_len
 	fido_cbor_info_new fido_cbor_info_protocols_ptr
+	fido_cbor_info_new fido_cbor_info_reset_transports_len
+	fido_cbor_info_new fido_cbor_info_reset_transports_ptr
 	fido_cbor_info_new fido_cbor_info_rk_remaining
+	fido_cbor_info_new fido_cbor_info_state_len
+	fido_cbor_info_new fido_cbor_info_state_ptr
 	fido_cbor_info_new fido_cbor_info_transports_len
 	fido_cbor_info_new fido_cbor_info_transports_ptr
 	fido_cbor_info_new fido_cbor_info_uv_attempts
+	fido_cbor_info_new fido_cbor_info_uv_count_since_pin
 	fido_cbor_info_new fido_cbor_info_uv_modality
 	fido_cbor_info_new fido_cbor_info_versions_len
 	fido_cbor_info_new fido_cbor_info_versions_ptr
@@ -171,17 +193,20 @@ list(APPEND MAN_ALIAS
 	fido_cred_new fido_cred_free
 	fido_cred_new fido_cred_id_len
 	fido_cred_new fido_cred_id_ptr
+	fido_cred_new fido_cred_hmac_secret_len
+	fido_cred_new fido_cred_hmac_secret_ptr
 	fido_cred_new fido_cred_largeblob_key_len
 	fido_cred_new fido_cred_largeblob_key_ptr
+	fido_cred_new fido_cred_payment
 	fido_cred_new fido_cred_pin_minlen
 	fido_cred_new fido_cred_prot
 	fido_cred_new fido_cred_pubkey_len
 	fido_cred_new fido_cred_pubkey_ptr
 	fido_cred_new fido_cred_rp_id
 	fido_cred_new fido_cred_rp_name
-	fido_cred_new fido_cred_sigcount
 	fido_cred_new fido_cred_sig_len
 	fido_cred_new fido_cred_sig_ptr
+	fido_cred_new fido_cred_sigcount
 	fido_cred_new fido_cred_type
 	fido_cred_new fido_cred_user_id_len
 	fido_cred_new fido_cred_user_id_ptr
@@ -211,8 +236,8 @@ list(APPEND MAN_ALIAS
 	fido_credman_metadata_new fido_credman_rp_name
 	fido_credman_metadata_new fido_credman_rp_new
 	fido_credman_metadata_new fido_credman_set_dev_rk
-	fido_cred_set_authdata fido_cred_set_attstmt
 	fido_cred_set_authdata fido_cred_set_attobj
+	fido_cred_set_authdata fido_cred_set_attstmt
 	fido_cred_set_authdata fido_cred_set_authdata_raw
 	fido_cred_set_authdata fido_cred_set_blob
 	fido_cred_set_authdata fido_cred_set_clientdata
@@ -220,6 +245,8 @@ list(APPEND MAN_ALIAS
 	fido_cred_set_authdata fido_cred_set_entattest
 	fido_cred_set_authdata fido_cred_set_extensions
 	fido_cred_set_authdata fido_cred_set_fmt
+	fido_cred_set_authdata fido_cred_set_hmac_salt
+	fido_cred_set_authdata fido_cred_set_hmac_secret
 	fido_cred_set_authdata fido_cred_set_id
 	fido_cred_set_authdata fido_cred_set_pin_minlen
 	fido_cred_set_authdata fido_cred_set_prot
@@ -235,6 +262,9 @@ list(APPEND MAN_ALIAS
 	fido_dev_enable_entattest fido_dev_set_pin_minlen
 	fido_dev_enable_entattest fido_dev_set_pin_minlen_rpid
 	fido_dev_get_touch_begin fido_dev_get_touch_status
+	fido_dev_get_puat fido_dev_puat_len
+	fido_dev_get_puat fido_dev_puat_ptr
+	fido_dev_get_puat fido_dev_set_puat
 	fido_dev_info_manifest fido_dev_info_free
 	fido_dev_info_manifest fido_dev_info_manufacturer_string
 	fido_dev_info_manifest fido_dev_info_new
@@ -299,7 +329,8 @@ endforeach()
 # man_lint
 foreach(f ${MAN_SOURCES})
 	add_custom_command(OUTPUT ${f}.lint
-		COMMAND mandoc -T lint -W warning ${f} > ${f}.lint
+		COMMAND mandoc -T lint -W warning ${f}
+		COMMAND ${CMAKE_COMMAND} -E touch ${f}.lint
 		DEPENDS ${f})
 	list(APPEND LINT_FILES ${f}.lint)
 endforeach()

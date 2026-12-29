@@ -1,4 +1,4 @@
-# Copyright (c) 2021-2024 Yubico AB. All rights reserved.
+# Copyright (c) 2021-2025 Yubico AB. All rights reserved.
 # Use of this source code is governed by a BSD-style
 # license that can be found in the LICENSE file.
 # SPDX-License-Identifier: BSD-2-Clause
@@ -7,13 +7,13 @@
 New-Variable -Name 'LIBRESSL_URL' `
     -Value 'https://ftp.openbsd.org/pub/OpenBSD/LibreSSL' `
     -Option Constant
-New-Variable -Name 'LIBRESSL' -Value 'libressl-4.0.0' -Option Constant
+New-Variable -Name 'LIBRESSL' -Value 'libressl-4.1.0' -Option Constant
 New-Variable -Name 'CRYPTO_LIB' -Value 'crypto' -Option Constant
-New-Variable -Name 'CRYPTO_DLL' -Value 'crypto-55' -Option Constant
+New-Variable -Name 'CRYPTO_DLL' -Value 'crypto-56' -Option Constant
 
 # libcbor coordinates.
-New-Variable -Name 'LIBCBOR' -Value 'libcbor-0.12.0' -Option Constant
-New-Variable -Name 'LIBCBOR_BRANCH' -Value 'v0.12.0' -Option Constant
+New-Variable -Name 'LIBCBOR' -Value 'libcbor-0.13.0' -Option Constant
+New-Variable -Name 'LIBCBOR_BRANCH' -Value 'v0.13.0' -Option Constant
 New-Variable -Name 'LIBCBOR_GIT' -Value 'https://github.com/pjk/libcbor' `
     -Option Constant
 

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018-2021 Yubico AB. All rights reserved.
+ * Copyright (c) 2018-2026 Yubico AB. All rights reserved.
  * Use of this source code is governed by a BSD-style
  * license that can be found in the LICENSE file.
  * SPDX-License-Identifier: BSD-2-Clause
@@ -10,8 +10,9 @@
 #include "fido.h"
 #include "fido/es256.h"
 
-static int
-hkdf_sha256(uint8_t *key, const char *info, const fido_blob_t *secret)
+int
+hkdf_sha256(uint8_t *key, size_t keylen, const char *info,
+    const fido_blob_t *secret)
 {
 	br_hkdf_context ctx;
 	uint8_t salt[32];
@@ -20,18 +21,18 @@ hkdf_sha256(uint8_t *key, const char *info, const fido_blob_t *secret)
 	br_hkdf_init(&ctx, &br_sha256_vtable, salt, sizeof(salt));
 	br_hkdf_inject(&ctx, secret->ptr, secret->len);
 	br_hkdf_flip(&ctx);
-	br_hkdf_produce(&ctx, info, strlen(info), key, br_sha256_SIZE);
+	br_hkdf_produce(&ctx, info, strlen(info), key, keylen);
 	explicit_bzero(&ctx, sizeof(ctx));
 
 	return 0;
 }
 
 static int
-kdf(uint8_t prot, fido_blob_t *key, /* const */ fido_blob_t *secret)
+kdf(uint8_t prot, fido_blob_t *key, const fido_blob_t *secret)
 {
 	br_sha256_context ctx;
-	char hmac_info[] = "CTAP2 HMAC key"; /* const */
-	char aes_info[] = "CTAP2 AES key"; /* const */
+	const char hmac_info[] = "CTAP2 HMAC key";
+	const char aes_info[] = "CTAP2 AES key";
 
 	switch (prot) {
 	case CTAP_PIN_PROTOCOL1:
@@ -50,9 +51,9 @@ kdf(uint8_t prot, fido_blob_t *key, /* const */ fido_blob_t *secret)
 		/* use two instances of hkdf-sha256 on the resulting secret */
 		key->len = 2 * br_sha256_SIZE;
 		if ((key->ptr = calloc(1, key->len)) == NULL ||
-		    hkdf_sha256(key->ptr, hmac_info, secret) < 0 ||
-		    hkdf_sha256(key->ptr + br_sha256_SIZE, aes_info,
-		    secret) < 0) {
+		    hkdf_sha256(key->ptr, br_sha256_SIZE, hmac_info, secret) < 0 ||
+		    hkdf_sha256(key->ptr + br_sha256_SIZE, br_sha256_SIZE,
+		    aes_info, secret) < 0) {
 			fido_log_debug("%s: hkdf", __func__);
 			return -1;
 		}

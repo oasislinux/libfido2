@@ -1,9 +1,11 @@
 /*
- * Copyright (c) 2019-2022 Yubico AB. All rights reserved.
+ * Copyright (c) 2019-2026 Yubico AB. All rights reserved.
  * Use of this source code is governed by a BSD-style
  * license that can be found in the LICENSE file.
  * SPDX-License-Identifier: BSD-2-Clause
  */
+
+#undef NDEBUG
 
 #include <assert.h>
 #include <stdint.h>
@@ -225,11 +227,20 @@ dev_get_cbor_info(const struct param *p)
 	uint64_t n;
 	uint8_t proto, major, minor, build, flags;
 	bool v;
+	int r;
+	const unsigned char *ppuat;
+	size_t ppuat_len;
 
 	set_wire_data(p->info_wire_data.body, p->info_wire_data.len);
 
 	if ((dev = open_dev(0)) == NULL)
 		return;
+
+	/* XXX: re-use PIN */
+	ppuat = (const unsigned char *)p->pin1;
+	ppuat_len = strlen(p->pin1);
+	if (ppuat_len == 0)
+		ppuat = NULL;
 
 	proto = fido_dev_protocol(dev);
 	major = fido_dev_major(dev);
@@ -246,7 +257,11 @@ dev_get_cbor_info(const struct param *p)
 	if ((ci = fido_cbor_info_new()) == NULL)
 		goto out;
 
-	fido_dev_get_cbor_info(dev, ci);
+	r = fido_dev_get_cbor_info(dev, ci);
+	consume_str(fido_strerr(r));
+
+	r = fido_cbor_info_decrypt(ci, ppuat, ppuat_len);
+	consume_str(fido_strerr(r));
 
 	for (size_t i = 0; i < fido_cbor_info_versions_len(ci); i++) {
 		char * const *sa = fido_cbor_info_versions_ptr(ci);
@@ -260,6 +275,16 @@ dev_get_cbor_info(const struct param *p)
 
 	for (size_t i = 0; i < fido_cbor_info_transports_len(ci); i++) {
 		char * const *sa = fido_cbor_info_transports_ptr(ci);
+		consume(sa[i], strlen(sa[i]));
+	}
+
+	for (size_t i = 0; i < fido_cbor_info_attfmts_len(ci); i++) {
+		char * const *sa = fido_cbor_info_attfmts_ptr(ci);
+		consume(sa[i], strlen(sa[i]));
+	}
+
+	for (size_t i = 0; i < fido_cbor_info_reset_transports_len(ci); i++) {
+		char * const *sa = fido_cbor_info_reset_transports_ptr(ci);
 		consume(sa[i], strlen(sa[i]));
 	}
 
@@ -307,12 +332,27 @@ dev_get_cbor_info(const struct param *p)
 	consume(&n, sizeof(n));
 	n = (uint64_t)fido_cbor_info_rk_remaining(ci);
 	consume(&n, sizeof(n));
+	n = (uint64_t)fido_cbor_info_uv_count_since_pin(ci);
+	consume(&n, sizeof(n));
+	n = (uint64_t)fido_cbor_info_pin_policy(ci);
+	consume(&n, sizeof(n));
+	n = (uint64_t)fido_cbor_info_maxpinlen(ci);
+	consume(&n, sizeof(n));
 
 	consume(fido_cbor_info_aaguid_ptr(ci), fido_cbor_info_aaguid_len(ci));
 	consume(fido_cbor_info_protocols_ptr(ci),
 	    fido_cbor_info_protocols_len(ci));
+	consume(fido_cbor_info_cfgcmds_ptr(ci), fido_cbor_info_cfgcmds_len(ci));
+	consume(fido_cbor_info_encid_ptr(ci), fido_cbor_info_encid_len(ci));
+	consume(fido_cbor_info_id_ptr(ci), fido_cbor_info_id_len(ci));
+	consume(fido_cbor_info_encstate_ptr(ci), fido_cbor_info_encstate_len(ci));
+	consume(fido_cbor_info_state_ptr(ci), fido_cbor_info_state_len(ci));
+	consume(fido_cbor_info_pin_policy_url_ptr(ci),
+	    fido_cbor_info_pin_policy_url_len(ci));
 
 	v = fido_cbor_info_new_pin_required(ci);
+	consume(&v, sizeof(v));
+	v = fido_cbor_info_long_touch_reset(ci);
 	consume(&v, sizeof(v));
 
 out:

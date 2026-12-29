@@ -20,10 +20,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ macos-15, macos-14, macos-13 ]
-        cc: [ clang ]
+        os: [ macos-15, macos-14 ]
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v6
     - name: dependencies
       env:
         HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
@@ -36,7 +35,7 @@ jobs:
         make
         cp build/libbearssl.a /usr/local/lib
         cp inc/*.h /usr/local/include
+    - name: appleclang
+      run: echo "CC=$(xcrun -f clang)" >> $GITHUB_ENV
     - name: build
-      env:
-        CC: ${{ matrix.cc }}
       run: ./.actions/build-osx-clang

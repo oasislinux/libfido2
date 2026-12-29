@@ -1,9 +1,11 @@
 /*
- * Copyright (c) 2019-2021 Yubico AB. All rights reserved.
+ * Copyright (c) 2019-2026 Yubico AB. All rights reserved.
  * Use of this source code is governed by a BSD-style
  * license that can be found in the LICENSE file.
  * SPDX-License-Identifier: BSD-2-Clause
  */
+
+#undef NDEBUG
 
 #include <assert.h>
 #include <stdint.h>
@@ -17,10 +19,21 @@
 
 #include "../openbsd-compat/openbsd-compat.h"
 
+#define PACK_ARR_LEN 9
+
+enum {
+	OPT_NO_PIN = 1,
+	OPT_PUAT = 2,
+
+	OPT_EDGE,
+	OPT_MASK = (((OPT_EDGE - 1) << 1) - 1),
+};
+
 /* Parameter set defining a FIDO2 credential management operation. */
 struct param {
 	char pin[MAXSTR];
 	char rp_id[MAXSTR];
+	uint8_t opt;
 	int seed;
 	struct blob cred_id;
 	struct blob del_wire_data;
@@ -90,7 +103,7 @@ unpack(const uint8_t *ptr, size_t len)
 	    cbor.read != len ||
 	    cbor_isa_array(item) == false ||
 	    cbor_array_is_definite(item) == false ||
-	    cbor_array_size(item) != 8 ||
+	    cbor_array_size(item) != PACK_ARR_LEN ||
 	    (v = cbor_array_handle(item)) == NULL)
 		goto fail;
 
@@ -101,7 +114,8 @@ unpack(const uint8_t *ptr, size_t len)
 	    unpack_blob(v[4], &p->meta_wire_data) < 0 ||
 	    unpack_blob(v[5], &p->rp_wire_data) < 0 ||
 	    unpack_blob(v[6], &p->rk_wire_data) < 0 ||
-	    unpack_blob(v[7], &p->del_wire_data) < 0)
+	    unpack_blob(v[7], &p->del_wire_data) < 0 ||
+	    unpack_byte(v[8], &p->opt) < 0)
 		goto fail;
 
 	ok = 0;
@@ -120,13 +134,13 @@ fail:
 size_t
 pack(uint8_t *ptr, size_t len, const struct param *p)
 {
-	cbor_item_t *argv[8], *array = NULL;
+	cbor_item_t *argv[PACK_ARR_LEN], *array = NULL;
 	size_t cbor_alloc_len, cbor_len = 0;
 	unsigned char *cbor = NULL;
 
 	memset(argv, 0, sizeof(argv));
 
-	if ((array = cbor_new_definite_array(8)) == NULL ||
+	if ((array = cbor_new_definite_array(PACK_ARR_LEN)) == NULL ||
 	    (argv[0] = pack_int(p->seed)) == NULL ||
 	    (argv[1] = pack_string(p->pin)) == NULL ||
 	    (argv[2] = pack_string(p->rp_id)) == NULL ||
@@ -134,10 +148,11 @@ pack(uint8_t *ptr, size_t len, const struct param *p)
 	    (argv[4] = pack_blob(&p->meta_wire_data)) == NULL ||
 	    (argv[5] = pack_blob(&p->rp_wire_data)) == NULL ||
 	    (argv[6] = pack_blob(&p->rk_wire_data)) == NULL ||
-	    (argv[7] = pack_blob(&p->del_wire_data)) == NULL)
+	    (argv[7] = pack_blob(&p->del_wire_data)) == NULL ||
+	    (argv[8] = pack_byte(p->opt)) == NULL)
 		goto fail;
 
-	for (size_t i = 0; i < 8; i++)
+	for (size_t i = 0; i < PACK_ARR_LEN; i++)
 		if (cbor_array_push(array, argv[i]) == false)
 			goto fail;
 
@@ -149,7 +164,7 @@ pack(uint8_t *ptr, size_t len, const struct param *p)
 
 	memcpy(ptr, cbor, cbor_len);
 fail:
-	for (size_t i = 0; i < 8; i++)
+	for (size_t i = 0; i < PACK_ARR_LEN; i++)
 		if (argv[i])
 			cbor_decref(&argv[i]);
 
@@ -201,11 +216,19 @@ pack_dummy(uint8_t *ptr, size_t len)
 	return blob_len;
 }
 
+static const char *
+maybe_pin(const struct param *p)
+{
+	return p->opt & OPT_NO_PIN ? NULL : p->pin;
+}
+
 static fido_dev_t *
-prepare_dev(void)
+prepare_dev(const struct blob *wire_data, const struct param *p)
 {
 	fido_dev_t *dev;
 	bool x;
+
+	set_wire_data(wire_data->body, wire_data->len);
 
 	if ((dev = open_dev(0)) == NULL)
 		return NULL;
@@ -216,6 +239,9 @@ prepare_dev(void)
 	consume(&x, sizeof(x));
 	x = fido_dev_supports_credman(dev);
 	consume(&x, sizeof(x));
+
+	if (p->opt & OPT_PUAT)
+		fido_dev_get_puat(dev, FIDO_PUAT_CREDMAN, NULL, maybe_pin(p));
 
 	return dev;
 }
@@ -228,9 +254,7 @@ get_metadata(const struct param *p)
 	uint64_t existing;
 	uint64_t remaining;
 
-	set_wire_data(p->meta_wire_data.body, p->meta_wire_data.len);
-
-	if ((dev = prepare_dev()) == NULL)
+	if ((dev = prepare_dev(&p->meta_wire_data, p)) == NULL)
 		return;
 
 	if ((metadata = fido_credman_metadata_new()) == NULL) {
@@ -239,7 +263,7 @@ get_metadata(const struct param *p)
 		return;
 	}
 
-	fido_credman_get_dev_metadata(dev, metadata, p->pin);
+	fido_credman_get_dev_metadata(dev, metadata, maybe_pin(p));
 
 	existing = fido_credman_rk_existing(metadata);
 	remaining = fido_credman_rk_remaining(metadata);
@@ -257,9 +281,7 @@ get_rp_list(const struct param *p)
 	fido_dev_t *dev;
 	fido_credman_rp_t *rp;
 
-	set_wire_data(p->rp_wire_data.body, p->rp_wire_data.len);
-
-	if ((dev = prepare_dev()) == NULL)
+	if ((dev = prepare_dev(&p->rp_wire_data, p)) == NULL)
 		return;
 
 	if ((rp = fido_credman_rp_new()) == NULL) {
@@ -268,7 +290,7 @@ get_rp_list(const struct param *p)
 		return;
 	}
 
-	fido_credman_get_dev_rp(dev, rp, p->pin);
+	fido_credman_get_dev_rp(dev, rp, maybe_pin(p));
 
 	/* +1 on purpose */
 	for (size_t i = 0; i < fido_credman_rp_count(rp) + 1; i++) {
@@ -291,9 +313,7 @@ get_rk_list(const struct param *p)
 	const fido_cred_t *cred;
 	int val;
 
-	set_wire_data(p->rk_wire_data.body, p->rk_wire_data.len);
-
-	if ((dev = prepare_dev()) == NULL)
+	if ((dev = prepare_dev(&p->rk_wire_data, p)) == NULL)
 		return;
 
 	if ((rk = fido_credman_rk_new()) == NULL) {
@@ -302,7 +322,7 @@ get_rk_list(const struct param *p)
 		return;
 	}
 
-	fido_credman_get_dev_rk(dev, p->rp_id, rk, p->pin);
+	fido_credman_get_dev_rk(dev, p->rp_id, rk, maybe_pin(p));
 
 	/* +1 on purpose */
 	for (size_t i = 0; i < fido_credman_rk_count(rk) + 1; i++) {
@@ -320,6 +340,8 @@ get_rk_list(const struct param *p)
 		consume_str(fido_cred_display_name(cred));
 		val = fido_cred_prot(cred);
 		consume(&val, sizeof(val));
+		val = fido_cred_payment(cred);
+		consume(&val, sizeof(val));
 	}
 
 	fido_credman_rk_free(&rk);
@@ -332,12 +354,10 @@ del_rk(const struct param *p)
 {
 	fido_dev_t *dev;
 
-	set_wire_data(p->del_wire_data.body, p->del_wire_data.len);
-
-	if ((dev = prepare_dev()) == NULL)
+	if ((dev = prepare_dev(&p->del_wire_data, p)) == NULL)
 		return;
 
-	fido_credman_del_dev_rk(dev, p->cred_id.body, p->cred_id.len, p->pin);
+	fido_credman_del_dev_rk(dev, p->cred_id.body, p->cred_id.len, maybe_pin(p));
 	fido_dev_close(dev);
 	fido_dev_free(&dev);
 }
@@ -347,21 +367,16 @@ set_rk(const struct param *p)
 {
 	fido_dev_t *dev = NULL;
 	fido_cred_t *cred = NULL;
-	const char *pin = p->pin;
 	int r0, r1, r2;
 
-	set_wire_data(p->del_wire_data.body, p->del_wire_data.len);
-
-	if ((dev = prepare_dev()) == NULL)
+	if ((dev = prepare_dev(&p->del_wire_data, p)) == NULL)
 		return;
 	if ((cred = fido_cred_new()) == NULL)
 		goto out;
 	r0 = fido_cred_set_id(cred, p->cred_id.body, p->cred_id.len);
 	r1 = fido_cred_set_user(cred, p->cred_id.body, p->cred_id.len, p->rp_id,
 	    NULL, NULL);
-	if (strlen(pin) == 0)
-		pin = NULL;
-	r2 = fido_credman_set_dev_rk(dev, cred, pin);
+	r2 = fido_credman_set_dev_rk(dev, cred, maybe_pin(p));
 	consume(&r0, sizeof(r0));
 	consume(&r1, sizeof(r1));
 	consume(&r2, sizeof(r2));
@@ -396,6 +411,9 @@ mutate(struct param *p, unsigned int seed, unsigned int flags) NO_MSAN
 		mutate_blob(&p->cred_id);
 		mutate_string(p->pin);
 		mutate_string(p->rp_id);
+		mutate_byte(&p->opt);
+
+		p->opt &= OPT_MASK;
 	}
 
 	if (flags & MUTATE_WIREDATA) {

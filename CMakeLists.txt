@@ -1,8 +1,8 @@
-# Copyright (c) 2018-2022 Yubico AB. All rights reserved.
+# Copyright (c) 2018-2026 Yubico AB. All rights reserved.
 # Use of this source code is governed by a BSD-style
 # license that can be found in the LICENSE file.
 # SPDX-License-Identifier: BSD-2-Clause
-cmake_minimum_required(VERSION 3.7)
+cmake_minimum_required(VERSION 3.7...4.2)
 
 # detect AppleClang; needs to come before project()
 cmake_policy(SET CMP0025 NEW)
@@ -33,7 +33,7 @@ set(CMAKE_VERBOSE_MAKEFILE ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 set(FIDO_MAJOR "1")
-set(FIDO_MINOR "16")
+set(FIDO_MINOR "17")
 set(FIDO_PATCH "0")
 set(FIDO_VERSION ${FIDO_MAJOR}.${FIDO_MINOR}.${FIDO_PATCH})
 
@@ -293,12 +293,12 @@ else()
 endif()
 
 # Avoid https://gcc.gnu.org/bugzilla/show_bug.cgi?id=66425
-if(CMAKE_COMPILER_IS_GNUCC)
+if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
 	add_compile_options(-Wno-unused-result)
 endif()
 
 # Decide which keyword to use for thread-local storage.
-if(CMAKE_COMPILER_IS_GNUCC OR
+if(CMAKE_C_COMPILER_ID STREQUAL "GNU" OR
    CMAKE_C_COMPILER_ID STREQUAL "Clang" OR
    CMAKE_C_COMPILER_ID STREQUAL "AppleClang")
 	set(TLS "__thread")
@@ -382,6 +382,7 @@ message(STATUS "CMAKE_INSTALL_PREFIX: ${CMAKE_INSTALL_PREFIX}")
 message(STATUS "CMAKE_SYSTEM_NAME: ${CMAKE_SYSTEM_NAME}")
 message(STATUS "CMAKE_SYSTEM_PROCESSOR: ${CMAKE_SYSTEM_PROCESSOR}")
 message(STATUS "CMAKE_SYSTEM_VERSION: ${CMAKE_SYSTEM_VERSION}")
+message(STATUS "CMAKE_VERSION: ${CMAKE_VERSION}")
 message(STATUS "BearSSL_INCLUDE_DIRS: ${BearSSL_INCLUDE_DIRS}")
 message(STATUS "BearSSL_LIBRARIES: ${BearSSL_LIBRARIES}")
 message(STATUS "FIDO_VERSION: ${FIDO_VERSION}")

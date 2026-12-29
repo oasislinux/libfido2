@@ -75,11 +75,6 @@ if (-Not (Test-Path $VSWhere)) {
 	throw "Unable to find VSWhere at $VSWhere"
 }
 
-# 10.0.261000.0 appear to have dropped ARM32 support, pin the SDK version
-if ($Arch -eq "ARM" -and [string]::IsNullOrEmpty($WinSDK)) {
-	$WinSDK = '10.0.22621.0'
-}
-
 Write-Host "WinSDK: $WinSDK"
 Write-Host "Config: $Config"
 Write-Host "Arch: $Arch"
