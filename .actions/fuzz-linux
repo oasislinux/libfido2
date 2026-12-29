@@ -6,7 +6,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 
 LIBCBOR_URL="https://github.com/pjk/libcbor"
-LIBCBOR_TAG="v0.10.1"
+LIBCBOR_TAG="v0.10.2"
 LIBCBOR_ASAN="address alignment bounds"
 LIBCBOR_MSAN="memory"
 BEARSSL_URL="https://bearssl.org/git/BearSSL"
@@ -14,7 +14,7 @@ BEARSSL_TAG="v0.6"
 BEARSSL_ASAN="address bounds implicit-conversion leak pointer-compare pointer-subtract undefined"
 BEARSSL_MSAN="memory"
 ZLIB_URL="https://github.com/madler/zlib"
-ZLIB_TAG="v1.2.13"
+ZLIB_TAG="v1.3"
 ZLIB_ASAN="address alignment bounds undefined"
 ZLIB_MSAN="memory"
 FIDO2_ASAN="address bounds fuzzer-no-link implicit-conversion leak"
@@ -62,12 +62,21 @@ mkdir build
 make VERBOSE=1 -j"$(nproc)" -C build all install
 cd -
 
+<<<<<<< HEAD
 # bearssl
 git clone --depth=1 -b "${BEARSSL_TAG}" "${BEARSSL_URL}" bearssl
 cd bearssl
 make dll CC="$CC" CFLAGS="${BEARSSL_CFLAGS} ${COMMON_CFLAGS} -fPIC"
 cp build/libbearssl.so "${FAKEROOT}/lib"
 cp inc/*.h "${FAKEROOT}/include"
+=======
+# openssl
+git clone --depth=1 "${OPENSSL_URL}" -b "${OPENSSL_TAG}"
+cd openssl
+./Configure linux-x86_64-clang "enable-$1" --prefix="${FAKEROOT}" \
+    --openssldir="${FAKEROOT}/openssl" --libdir=lib
+make install_sw
+>>>>>>> 1.14.0
 cd -
 
 # zlib
