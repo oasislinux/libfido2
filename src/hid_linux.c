@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 Yubico AB. All rights reserved.
+ * Copyright (c) 2019-2024 Yubico AB. All rights reserved.
  * Use of this source code is governed by a BSD-style
  * license that can be found in the LICENSE file.
  * SPDX-License-Identifier: BSD-2-Clause
@@ -78,12 +78,13 @@ out:
 
 static int
 parse_uevent(const char *path, int *bus, int16_t *vendor_id,
-    int16_t *product_id)
+    int16_t *product_id, char **hid_name)
 {
 	FILE			*fp;
 	char			*p = NULL;
 	size_t			 n = 0;
-	int			 ok = -1;
+	bool			 found_id = false;
+	bool			 found_name = false;
 	short unsigned int	 x;
 	short unsigned int	 y;
 	short unsigned int	 z;
@@ -93,28 +94,34 @@ parse_uevent(const char *path, int *bus, int16_t *vendor_id,
 		return (-1);
 
 	while (getline(&p, &n, fp) >= 0) {
-		if (strncmp(p, "HID_ID=", 7) == 0) {
+		if (!found_id && strncmp(p, "HID_ID=", 7) == 0) {
 			if (sscanf(p + 7, "%hx:%hx:%hx", &x, &y, &z) == 3) {
 				*bus = (int)x;
 				*vendor_id = (int16_t)y;
 				*product_id = (int16_t)z;
-				ok = 0;
-				break;
+				found_id = true;
 			}
+		} else if (!found_name && strncmp(p, "HID_NAME=", 9) == 0) {
+			if ((*hid_name = strdup(p + 9)) != NULL)
+				found_name = true;
 		}
 	}
 
 	free(p);
 	fclose(fp);
 
-	return (ok);
+	if (!found_name || !found_id)
+		return (-1);
+
+	return (0);
 }
 
 static int
 copy_info(fido_dev_info_t *di, const char *name)
 {
-	char path[256];
 	int r, bus = 0, ok = -1;
+	char *hid_name = NULL;
+	char path[256];
 
 	memset(di, 0, sizeof(*di));
 
@@ -128,7 +135,8 @@ copy_info(fido_dev_info_t *di, const char *name)
 	r = snprintf(path, sizeof(path), "/sys/class/hidraw/%s/device/uevent", name);
 	if (r < 0 || (size_t)r >= sizeof(path))
 		goto fail;
-	if (parse_uevent(path, &bus, &di->vendor_id, &di->product_id) < 0) {
+	if (parse_uevent(path, &bus, &di->vendor_id, &di->product_id,
+	    &hid_name) < 0) {
 		fido_log_debug("%s: uevent", __func__);
 		goto fail;
 	}
@@ -140,14 +148,24 @@ copy_info(fido_dev_info_t *di, const char *name)
 	}
 #endif
 
-	di->manufacturer = strdup("");
-	di->product = strdup("");
+	di->manufacturer = NULL;
+	di->product = NULL;
 
+	if (di->manufacturer == NULL && di->product == NULL) {
+		di->product = hid_name;  /* fallback */
+		hid_name = NULL;
+	}
+	if (di->manufacturer == NULL)
+		di->manufacturer = strdup("");
+	if (di->product == NULL)
+		di->product = strdup("");
 	if (di->path == NULL || di->manufacturer == NULL || di->product == NULL)
 		goto fail;
 
 	ok = 0;
 fail:
+	free(hid_name);
+
 	if (ok < 0) {
 		free(di->path);
 		free(di->manufacturer);
