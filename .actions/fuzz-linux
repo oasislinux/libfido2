@@ -29,14 +29,14 @@ MSAN_OPTIONS="${UBSAN_OPTIONS}"
 case "$1" in
 asan)
 	LIBCBOR_CFLAGS="-fsanitize=$(echo "${LIBCBOR_ASAN}" | tr ' ' ',')"
-	BEARSSL_CFLAGS="-fsanitize=$(echo "${LIBCBOR_ASAN}" | tr ' ' ',')"
+	BEARSSL_CFLAGS="-fsanitize=$(echo "${BEARSSL_ASAN}" | tr ' ' ',')"
 	ZLIB_CFLAGS="-fsanitize=$(echo "${ZLIB_ASAN}" | tr ' ' ',')"
 	FIDO2_CFLAGS="-fsanitize=$(echo "${FIDO2_ASAN}" | tr ' ' ',')"
 	FIDO2_CFLAGS="${FIDO2_CFLAGS} -fsanitize-address-use-after-scope"
 	;;
 msan)
 	LIBCBOR_CFLAGS="-fsanitize=$(echo "${LIBCBOR_MSAN}" | tr ' ' ',')"
-	BEARSSL_CFLAGS="-fsanitize=$(echo "${LIBCBOR_MSAN}" | tr ' ' ',')"
+	BEARSSL_CFLAGS="-fsanitize=$(echo "${BEARSSL_MSAN}" | tr ' ' ',')"
 	ZLIB_CFLAGS="-fsanitize=$(echo "${ZLIB_MSAN}" | tr ' ' ',')"
 	FIDO2_CFLAGS="-fsanitize=$(echo "${FIDO2_MSAN}" | tr ' ' ',')"
 	FIDO2_CFLAGS="${FIDO2_CFLAGS} -fsanitize-memory-track-origins"
