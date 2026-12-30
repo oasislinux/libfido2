@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-#include <openssl/sha.h>
+#include <bearssl.h>
 
 #include <err.h>
 #include <fcntl.h>
@@ -82,7 +82,8 @@ fail:
 static int
 save_corpus(const struct param *p)
 {
-	uint8_t blob[MAXCORPUS], dgst[SHA256_DIGEST_LENGTH];
+	br_sha256_context ctx;
+	uint8_t blob[MAXCORPUS], dgst[br_sha256_SIZE];
 	size_t blob_len;
 	char path[PATH_MAX];
 	int r, fd;
@@ -93,10 +94,9 @@ save_corpus(const struct param *p)
 		return -1;
 	}
 
-	if (SHA256(blob, blob_len, dgst) != dgst) {
-		warnx("sha256");
-		return -1;
-	}
+	br_sha256_init(&ctx);
+	br_sha256_update(&ctx, blob, blob_len);
+	br_sha256_out(&ctx, dgst);
 
 	if ((r = snprintf(path, sizeof(path), "saved_corpus_%02x%02x%02x%02x"
 	    "%02x%02x%02x%02x", dgst[0], dgst[1], dgst[2], dgst[3], dgst[4],

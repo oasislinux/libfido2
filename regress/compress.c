@@ -10,8 +10,6 @@
 #include <assert.h>
 #include <string.h>
 
-#include <openssl/sha.h>
-
 #define _FIDO_INTERNAL
 
 #include <fido.h>
@@ -112,7 +110,7 @@ static /* const */ unsigned char rfc1950_blob[694] = {
 /*
  * expected sha256 of rfc1950_blob after decompression
  */
-static const unsigned char rfc1950_blob_hash[SHA256_DIGEST_LENGTH] = {
+static const unsigned char rfc1950_blob_hash[] = {
 	0x61, 0xc0, 0x4e, 0x14, 0x01, 0xb6, 0xc5, 0x2d,
 	0xba, 0x15, 0xf6, 0x27, 0x4c, 0xa1, 0xcc, 0xfc,
 	0x39, 0xed, 0xd7, 0x12, 0xb6, 0x02, 0x3d, 0xb6,
