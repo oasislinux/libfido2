@@ -62,22 +62,12 @@ mkdir build
 make VERBOSE=1 -j"$(nproc)" -C build all install
 cd -
 
-<<<<<<< HEAD
 # bearssl
 git clone --depth=1 -b "${BEARSSL_TAG}" "${BEARSSL_URL}" bearssl
 cd bearssl
 make dll CC="$CC" CFLAGS="${BEARSSL_CFLAGS} ${COMMON_CFLAGS} -fPIC"
 cp build/libbearssl.so "${FAKEROOT}/lib"
 cp inc/*.h "${FAKEROOT}/include"
-=======
-# openssl
-git clone --depth=1 "${OPENSSL_URL}" -b "${OPENSSL_TAG}"
-cd openssl
-./Configure linux-x86_64-clang "enable-$1" --prefix="${FAKEROOT}" \
-    --openssldir="${FAKEROOT}/openssl" --libdir=lib
-make -j"$(nproc)" build_sw
-make install_sw
->>>>>>> 1.14.0
 cd -
 
 # zlib
