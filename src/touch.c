@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-#include <openssl/sha.h>
+#include <bearssl.h>
 #include "fido.h"
 
 int
