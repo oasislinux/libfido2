@@ -385,7 +385,7 @@ fail:
 int
 fido_cred_verify(const fido_cred_t *cred)
 {
-	unsigned char	buf[1024]; /* XXX */
+	unsigned char	buf[64]; /* XXX */
 	fido_blob_t	dgst;
 	int		cose_alg;
 	int		r;
